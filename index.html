@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR & PDF Studio</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    
+    <style>
+        :root {
+            --primary: #4361ee;
+            --secondary: #3f37c9;
+            --bg: #f0f2f5;
+            --glass: rgba(255, 255, 255, 0.9);
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: linear-gradient(135deg, #e0eafc 0%, #cfdef3 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .card {
+            background: var(--glass);
+            backdrop-filter: blur(10px);
+            padding: 30px;
+            border-radius: 28px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 450px;
+            text-align: center;
+        }
+
+        /* Navigazione Tab */
+        .tabs {
+            display: flex;
+            background: rgba(0,0,0,0.05);
+            padding: 5px;
+            border-radius: 14px;
+            margin-bottom: 30px;
+        }
+        .tab-btn {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            background: none;
+            cursor: pointer;
+            font-weight: 600;
+            border-radius: 10px;
+            transition: 0.3s;
+            color: #666;
+        }
+        .tab-btn.active {
+            background: white;
+            color: var(--primary);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+        }
+
+        .content-section { display: none; }
+        .content-section.active { display: block; }
+
+        /* Stili comuni Input e Button */
+        input[type="text"], input[type="file"] {
+            width: 100%;
+            padding: 14px;
+            border: 2px solid #ddd;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            box-sizing: border-box;
+            outline: none;
+        }
+
+        button {
+            padding: 14px 24px;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: 600;
+            background: var(--primary);
+            color: white;
+            transition: 0.2s;
+            width: 100%;
+        }
+        button:hover { filter: brightness(1.1); transform: translateY(-1px); }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+
+        /* QR Preview */
+        #qr-preview-area {
+            background: white;
+            padding: 20px;
+            border-radius: 20px;
+            display: inline-block;
+            margin-bottom: 20px;
+            border: 1px solid #eee;
+            transition: 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .is-empty #qrcode { width: 180px; height: 180px; border: 2px dashed #ddd; display: flex; align-items: center; justify-content: center; color: #ccc; }
+
+        /* PDF Preview */
+        #file-list {
+            text-align: left;
+            font-size: 0.85rem;
+            margin-bottom: 20px;
+            max-height: 150px;
+            overflow-y: auto;
+            color: #555;
+        }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="tabs">
+        <button class="tab-btn active" onclick="showTab('qr-section', this)">QR Code</button>
+        <button class="tab-btn" onclick="showTab('pdf-section', this)">Immagini → PDF</button>
+    </div>
+
+    <div id="qr-section" class="content-section active">
+        <input type="text" id="text-input" placeholder="Scrivi per generare..." oninput="generateLive()">
+        <div id="qr-preview-area" class="is-empty">
+            <div id="qrcode">Anteprima QR</div>
+        </div>
+        <div id="actions" style="display:flex; gap:10px; opacity:0.3; pointer-events:none;">
+            <button onclick="downloadPerfect('png')">PNG</button>
+            <button onclick="downloadPerfect('jpg')" style="background:#2d3436">JPG</button>
+        </div>
+    </div>
+
+    <div id="pdf-section" class="content-section">
+        <p style="font-size: 0.9rem; color: #666;">Seleziona una o più immagini (JPG/PNG)</p>
+        <input type="file" id="image-input" accept="image/*" multiple onchange="handleFiles()">
+        <div id="file-list">Nessun file selezionato</div>
+        <button id="pdf-btn" onclick="generatePDF()" disabled>Genera PDF</button>
+    </div>
+</div>
+
+<script>
+    // GESTIONE TAB
+    function showTab(sectionId, btn) {
+        document.querySelectorAll('.content-section').forEach(s => s.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(sectionId).classList.add('active');
+        btn.classList.add('active');
+    }
+
+    // LOGICA QR CODE
+    const qrDiv = document.getElementById("qrcode");
+    const previewArea = document.getElementById("qr-preview-area");
+    const actions = document.getElementById("actions");
+
+    function generateLive() {
+        const val = document.getElementById("text-input").value.trim();
+        qrDiv.innerHTML = "";
+        if (val !== "") {
+            previewArea.classList.remove("is-empty");
+            actions.style.opacity = "1";
+            actions.style.pointerEvents = "auto";
+            new QRCode(qrDiv, { text: val, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.H });
+        } else {
+            previewArea.classList.add("is-empty");
+            actions.style.opacity = "0.3";
+            actions.style.pointerEvents = "none";
+            qrDiv.innerHTML = "Anteprima QR";
+        }
+    }
+
+    function downloadPerfect(format) {
+        const originalCanvas = qrDiv.querySelector('canvas');
+        if (!originalCanvas) return;
+        const finalCanvas = document.createElement('canvas');
+        const ctx = finalCanvas.getContext('2d');
+        const padding = 60; const size = originalCanvas.width + padding;
+        finalCanvas.width = size; finalCanvas.height = size;
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.roundRect(0, 0, size, size, 40); ctx.fill();
+        ctx.drawImage(originalCanvas, padding/2, padding/2);
+        const link = document.createElement('a');
+        link.download = `qr-code.${format}`;
+        link.href = finalCanvas.toDataURL(format === 'jpg' ? 'image/jpeg' : 'image/png', 1.0);
+        link.click();
+    }
+
+    // LOGICA PDF
+    let selectedImages = [];
+
+    function handleFiles() {
+        const input = document.getElementById('image-input');
+        const fileList = document.getElementById('file-list');
+        const btn = document.getElementById('pdf-btn');
+        selectedImages = Array.from(input.files);
+
+        if (selectedImages.length > 0) {
+            fileList.innerHTML = "<strong>File pronti:</strong><br>" + selectedImages.map(f => f.name).join('<br>');
+            btn.disabled = false;
+        } else {
+            fileList.innerText = "Nessun file selezionato";
+            btn.disabled = true;
+        }
+    }
+
+    async function generatePDF() {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        const btn = document.getElementById('pdf-btn');
+        btn.innerText = "Elaborazione...";
+        btn.disabled = true;
+
+        for (let i = 0; i < selectedImages.length; i++) {
+            const imgData = await readFileAsDataURL(selectedImages[i]);
+            const img = new Image();
+            img.src = imgData;
+
+            await new Promise(resolve => img.onload = resolve);
+
+            // Calcolo proporzioni per adattare l'immagine al foglio A4
+            const pageWidth = doc.internal.pageSize.getWidth();
+            const pageHeight = doc.internal.pageSize.getHeight();
+            const ratio = img.width / img.height;
+            let imgW = pageWidth - 20;
+            let imgH = imgW / ratio;
+
+            if (imgH > pageHeight - 20) {
+                imgH = pageHeight - 20;
+                imgW = imgH * ratio;
+            }
+
+            if (i > 0) doc.addPage();
+            doc.addImage(imgData, 'JPEG', 10, 10, imgW, imgH);
+        }
+
+        doc.save(`documento-${Date.now()}.pdf`);
+        btn.innerText = "Genera PDF";
+        btn.disabled = false;
+    }
+
+    function readFileAsDataURL(file) {
+        return new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (e) => resolve(e.target.result);
+            reader.readAsDataURL(file);
+        });
+    }
+</script>
+
+</body>
+</html>
